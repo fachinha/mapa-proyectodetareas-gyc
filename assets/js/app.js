@@ -505,7 +505,8 @@ class TrelloWorkloadApp {
         let totalOverdue = 0;
 
         cards.forEach(card => {
-            const isDone = Boolean(card.dueComplete) || Boolean(doneListIds[card.idList]);
+            const hasDoneLabel = (card.labels || []).some(l => normalizeText(l.name).includes('diseno listo'));
+            const isDone = Boolean(card.dueComplete) || Boolean(doneListIds[card.idList]) || hasDoneLabel;
             const listName = listMap[card.idList] || 'Sin lista';
 
             let dueStatus = 'normal';
@@ -1039,9 +1040,17 @@ class TrelloWorkloadApp {
             return;
         }
 
-        // Obtener todas las tarjetas resueltas / completadas de los tableros analizados
-        const areaSubset = this.getAreaSubset(this.activeArea);
-        const cards = areaSubset.cards || [];
+        // Obtener todas las tarjetas procesadas (sin duplicados) del área actual
+        const uniqueCardsMap = new Map();
+        (this.data?.members || []).forEach(m => {
+            (m.cards || []).forEach(c => {
+                if (!uniqueCardsMap.has(c.id)) uniqueCardsMap.set(c.id, c);
+            });
+        });
+        (this.data?.unassigned_cards || []).forEach(c => {
+            if (!uniqueCardsMap.has(c.id)) uniqueCardsMap.set(c.id, c);
+        });
+        const cards = Array.from(uniqueCardsMap.values());
         const doneCards = cards.filter(c => c.isDone);
 
         // Agrupar por lapsos de tiempo
@@ -1095,19 +1104,15 @@ class TrelloWorkloadApp {
         }).join('');
 
         // Resolución por integrante del equipo
-        const coreMembersStats = (areaSubset.members || [])
+        const coreMembersStats = (this.data?.members || [])
             .filter(m => isCoreTeamMember(m))
-            .map(m => {
-                const memberDone = cards.filter(c => c.isDone && (c.idMembers || []).includes(m.id));
-                const memberActive = cards.filter(c => !c.isDone && (c.idMembers || []).includes(m.id));
-                return {
-                    name: m.fullName,
-                    initials: m.initials,
-                    done: memberDone.length,
-                    active: memberActive.length,
-                    total: memberDone.length + memberActive.length
-                };
-            })
+            .map(m => ({
+                name: m.fullName,
+                initials: m.initials,
+                done: m.stats.completed,
+                active: m.stats.active,
+                total: m.stats.total
+            }))
             .sort((a, b) => b.done - a.done);
 
         const teamPerformanceHtml = coreMembersStats.map(stat => `

@@ -177,7 +177,16 @@ function process_trello_payload($board, $lists, $cards, $members, $config, $sour
     $total_overdue = 0;
 
     foreach ($cards as $card) {
-        $is_done = !empty($card['dueComplete']) || isset($done_list_ids[$card['idList']]);
+        $has_done_label = false;
+        foreach ($card['labels'] ?? [] as $lbl) {
+            $lbl_name = mb_strtolower($lbl['name'] ?? '', 'UTF-8');
+            $lbl_norm = str_replace(['ñ', 'á', 'é', 'í', 'ó', 'ú'], ['n', 'a', 'e', 'i', 'o', 'u'], $lbl_name);
+            if (strpos($lbl_norm, 'diseno listo') !== false) {
+                $has_done_label = true;
+                break;
+            }
+        }
+        $is_done = !empty($card['dueComplete']) || isset($done_list_ids[$card['idList']]) || $has_done_label;
         $list_name = isset($list_map[$card['idList']]) ? $list_map[$card['idList']] : 'Sin lista';
         
         $due_status = 'normal';
